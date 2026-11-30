@@ -34,11 +34,6 @@ from tools.prompt import render_tool_list
 # (S1a: "tum cagrilar tek session'a yigilir" kusuru giderildi).
 WORKSPACE = os.path.abspath(os.getcwd())
 
-BLOCKED_COMMANDS = [
-    "rm -rf", "rm -fr", "sudo", "mkfs", "shutdown", "reboot",
-    ":(){", "chmod -R 777", "> /dev/sda", "dd if=", "--no-preserve-root",
-]
-
 def _safe_path(path, cwd):
     """Yolu verilen calisma dizinine (cwd) kilitler (commonpath; startswith guvenilmez)."""
     full = os.path.abspath(os.path.join(cwd, path))
@@ -73,7 +68,7 @@ def _auto_git_diff(path, cwd):
 # NOT: Tum tool fonksiyonlari (read_file, search_code, write_file, replace_text,
 # run_command) v0.3.0 R2'de tools/*.py'ye tasindi; R3'te dispatch registry'ye
 # baglandi. Bu dosyada sadece paylasilan yardimcilar (_safe_path, _auto_git_diff,
-# WORKSPACE, _protocol, BLOCKED_COMMANDS) kaldi; tool modulleri bunlari import eder.
+# WORKSPACE, _protocol) kaldi; tool modulleri bunlari import eder.
 
 
 # SYSTEM_PROMPT'un "Kullanabilecegin araclar:" bolumu artik registry'den uretilir.
@@ -103,7 +98,7 @@ ZORUNLU KURALLAR:
 1. Her adimda SADECE tek bir JSON nesnesi dondur, baska HICBIR metin yazma.
 2. JSON formati: {{"thought": "...", "tool": "arac_adi", "args": {{...}}}}
 3. Degisiklikten sonra gelen otomatik diff'i incele; yanlissa duzelt.
-4. Test gerekiyorsa run_command ile calistir; ciktiyi GECTI/KALDI diye degerlendir.
+4. Komut calistirma devre disi; test gerekiyorsa kullaniciya nasil dogrulayacagini soyle.
 5. Bir aracin sonucu sorunun cevabini iceriyorsa DUZ METIN YAZMA; DERHAL "final"
    araci ile bitir ve cevabi "answer"a koy (cevabi thought icine yazma).
 6. Ayni araci ayni argumanlarla TEKRAR cagirma; sonuc degismiyorsa "final" ver.
@@ -134,9 +129,7 @@ def parse_action(text):
 
 
 def _is_rejection(content):
-    """Bir observation'in onay reddi olup olmadigini kabaca anlar.
-
-    edit reddi: 'REDDEDILDI: ...'  |  run_command reddi: 'Kullanici ... reddetti (...)'."""
+    """Bir observation'in onay reddi olup olmadigini kabaca anlar."""
     low = str(content).strip().lower()
     return low.startswith("redded") or "reddet" in low
 

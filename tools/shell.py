@@ -1,18 +1,9 @@
-"""QuantumLabs — Kabuk/okuma araclari (read_file, run_command).
-
-Ikisi de calisma dizinini ctx.cwd'den alir. run_command onayi artik ctx.approver
-uzerinden (v0.5.1-a): inline input() SOKULDU -> terminalde TerminalApprover,
-web'de WebApprover devreye girer; komut CommandProposal ile onaya sunulur.
-BLOCKED_COMMANDS blacklist'i onaya DUSMEZ (once reddedilir).
-"""
+"""QuantumLabs — local file tools; agent shell execution is disabled."""
 from __future__ import annotations
 
 import fnmatch
 import os
-import subprocess
-
-from agents.code_agent import BLOCKED_COMMANDS, _safe_path
-from protocols.safety import CommandProposal
+from agents.code_agent import _safe_path
 from tools.registry import ToolParam, registry
 
 
@@ -73,28 +64,11 @@ def read_file(args: dict, ctx) -> str:
 
 @registry.tool(
     name="run_command",
-    description="bir kabuk komutu calistirir (git, pytest, python vb.).",
+    description="kabuk komutu calistirma devre disi.",
     params=(
         ToolParam(name="command", type="string",
                   description="calistirilacak kabuk komutu"),
     ),
 )
 def run_command(args: dict, ctx) -> str:
-    command = args["command"]
-    # 1) Blacklist ONAYA DUSMEZ: tehlikeli komut dogrudan reddedilir.
-    for bad in BLOCKED_COMMANDS:
-        if bad in command:
-            return f"HATA: tehlikeli komut engellendi ('{bad}' iceriyor)."
-    # 2) Onay: ctx.approver (terminal/web) -> CommandProposal.
-    decision = ctx.approver.request(CommandProposal(command=command, cwd=ctx.cwd))
-    if not decision.approved:
-        return f"Kullanici komut calistirmayi reddetti ({decision.reason})."
-    try:
-        result = subprocess.run(
-            command, shell=True, cwd=ctx.cwd,
-            capture_output=True, text=True, timeout=30,
-        )
-        out = (result.stdout or "") + (result.stderr or "")
-        return out.strip()[:4000] or "(komut cikti uretmedi)"
-    except subprocess.TimeoutExpired:
-        return "HATA: komut 30 saniyede bitmedi (zaman asimi)."
+    raise PermissionError("Komut calistirma devre disi.")

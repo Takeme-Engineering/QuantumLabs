@@ -18,8 +18,6 @@ export const metadata: Metadata = {
     "Self-hosted tool-calling AI agents. Your model, your GPU. Safe edits, RAG memory, streaming API, human-in-the-loop approvals.",
 };
 
-// Root layout: yalniz html/body/font/dark. Sidebar kabuğu (app) grubuna tasindi;
-// boylece landing (/) tam-genislik, app rotalari sidebar'li olur.
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {

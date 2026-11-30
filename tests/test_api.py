@@ -3,12 +3,9 @@ import json
 import os
 
 import pytest
-from fastapi.testclient import TestClient
 
 import agents.code_agent as ca
-from api.main import app
 
-client = TestClient(app)
 
 FINAL = '{"thought":"bitti","tool":"final","args":{"answer":"api cevap"}}'
 
@@ -24,7 +21,7 @@ def _obs_events(workspace, session_id):
     return [json.loads(l) for l in open(path, encoding="utf-8")]
 
 
-def test_post_then_get_done(tmp_path):
+def test_post_then_get_done(tmp_path, client):
     r = client.post("/tasks", json={"task": "selam", "workspace": str(tmp_path)})
     assert r.status_code == 200
     body = r.json()
@@ -38,7 +35,7 @@ def test_post_then_get_done(tmp_path):
     assert rec["result"] == "api cevap"
 
 
-def test_two_tasks_isolated(tmp_path):
+def test_two_tasks_isolated(tmp_path, client):
     ws1, ws2 = str(tmp_path / "a"), str(tmp_path / "b")
     os.makedirs(ws1); os.makedirs(ws2)
     b1 = client.post("/tasks", json={"task": "A", "workspace": ws1}).json()
@@ -51,11 +48,11 @@ def test_two_tasks_isolated(tmp_path):
     assert ev2[0]["type"] == "user" and ev2[0]["content"] == "B"
 
 
-def test_get_unknown_404():
+def test_get_unknown_404(client):
     assert client.get("/tasks/yokboyle").status_code == 404
 
 
-def test_stream_ends(tmp_path):
+def test_stream_ends(tmp_path, client):
     body = client.post("/tasks", json={"task": "selam", "workspace": str(tmp_path)}).json()
     with client.stream("GET", f"/tasks/{body['task_id']}/stream") as resp:
         assert resp.status_code == 200

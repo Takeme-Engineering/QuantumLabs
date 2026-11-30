@@ -7,15 +7,13 @@ Akış:
     2. Model kod üretir.
     3. Agent yanıttan ```python ... ``` bloğunu ayıklar.
     4. Kodu workspace/ klasörüne .py olarak kaydeder.
-    5. "çalıştırayım mı?" diye sorar; "e" ise subprocess ile çalıştırır.
 
-Güvenlik: kod yalnızca workspace/ klasörüne yazılır ve oradan çalıştırılır.
+Kod yalnızca workspace/ klasörüne yazılır; çalıştırılmaz.
 Döngü "/quit" yazılınca biter.
 """
 
 import os
 import re
-import subprocess
 import sys
 from dataclasses import replace
 from datetime import datetime
@@ -82,41 +80,6 @@ def save_code(code: str) -> str:
     return filepath
 
 
-def run_code(filepath: str) -> None:
-    """Kaydedilen .py dosyasını subprocess ile çalıştırır.
-
-    stdout ve stderr çıktısını ekrana basar. Çalıştırma yalnızca workspace/
-    klasöründeki dosyalar için yapılır.
-    """
-    if os.path.commonpath([os.path.abspath(filepath), WORKSPACE_DIR]) != WORKSPACE_DIR:
-        print("Güvenlik hatası: yalnızca workspace/ içindeki kodlar çalıştırılır.")
-        return
-
-    print("\n--- Çalıştırılıyor ---")
-    try:
-        result = subprocess.run(
-            [sys.executable, filepath],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            cwd=WORKSPACE_DIR,
-        )
-    except subprocess.TimeoutExpired:
-        print("Hata: kod 30 saniye içinde tamamlanmadı (zaman aşımı).")
-        return
-    except OSError as exc:
-        print("Hata: kod çalıştırılamadı -> {0}".format(exc))
-        return
-
-    if result.stdout:
-        print("[stdout]")
-        print(result.stdout)
-    if result.stderr:
-        print("[stderr]")
-        print(result.stderr)
-    print("--- Bitti (çıkış kodu: {0}) ---".format(result.returncode))
-
-
 def handle_request(prompt: str) -> None:
     """Tek bir kullanıcı isteğini baştan sona işler."""
     # 1) Modelden kod iste (bağlantı hataları burada yakalanır).
@@ -147,14 +110,6 @@ def handle_request(prompt: str) -> None:
     print("\nÜretilen kod:\n")
     print(code)
     print("\nKaydedildi: {0}".format(filepath))
-
-    # 4) Çalıştırmak isteyip istemediğini sor.
-    answer = input("\nÇalıştırayım mı? (e/h): ").strip().lower()
-    if answer == "e":
-        run_code(filepath)
-    else:
-        print("Çalıştırılmadı.")
-
 
 def main() -> None:
     print("Kod Agent'ı (deepseek-coder:6.7b). Çıkmak için /quit yazın.\n")
