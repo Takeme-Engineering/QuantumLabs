@@ -1,4 +1,3 @@
-import Link from "next/link";
 import {
   Wrench,
   Server,
@@ -25,7 +24,7 @@ const FEATURES = [
   {
     icon: Wrench,
     title: "Tool-calling agents",
-    body: "A ReAct loop that searches the repo, reads files, writes changes, and runs commands.",
+    body: "A ReAct loop that searches the repo, reads files, and writes changes. Shell execution is disabled.",
   },
   {
     icon: Server,
@@ -50,7 +49,7 @@ const FEATURES = [
   {
     icon: ShieldCheck,
     title: "Human-in-the-loop",
-    body: "Approve or deny file writes and shell commands before they ever run.",
+    body: "Approve or deny file writes before changes are applied.",
   },
 ];
 
@@ -77,9 +76,6 @@ export default function Landing() {
           <a href={GITHUB} className="inline-flex items-center gap-1.5 hover:text-foreground">
             <GithubMark className="size-4" /> GitHub
           </a>
-          <Link href="/new" className="hover:text-foreground">
-            Console
-          </Link>
         </div>
       </nav>
 
@@ -95,12 +91,12 @@ export default function Landing() {
             human-in-the-loop approvals — running entirely on your box.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <Link
-              href="/new"
+            <a
+              href="#quickstart"
               className="inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
             >
               Get started <ArrowRight className="size-4" />
-            </Link>
+            </a>
             <a
               href={GITHUB}
               className="inline-flex items-center gap-2 rounded-full border border-border px-5 py-2.5 text-sm transition-colors hover:bg-surface"
@@ -158,7 +154,7 @@ export default function Landing() {
       </section>
 
       {/* quickstart */}
-      <section className="mx-auto max-w-6xl px-6 py-16">
+      <section id="quickstart" className="mx-auto max-w-6xl px-6 py-16">
         <div className="mx-auto max-w-2xl">
           <h2 className="text-center text-lg font-medium">Run it in three commands</h2>
           <div className="mt-6 rounded-[16px] border border-border bg-surface">

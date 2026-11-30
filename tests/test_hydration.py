@@ -1,12 +1,9 @@
 """S5 — surec-oncesi/tamamlanmis session'lari diskten salt-okunur replay."""
 import json
 
-from fastapi.testclient import TestClient
 
 import api.main as main
-from api.main import app
 
-client = TestClient(app)
 
 
 def _write(tmp_path, session_id, lines):
@@ -15,7 +12,7 @@ def _write(tmp_path, session_id, lines):
     (tdir / f"{session_id}.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def test_historical_replay_read_only(tmp_path, monkeypatch):
+def test_historical_replay_read_only(tmp_path, monkeypatch, client):
     # TASKS bos (surec yeni basladi/yeniden basladi) — sadece diskte transcript var.
     monkeypatch.setattr(main, "DEFAULT_WORKSPACE", str(tmp_path))
     monkeypatch.setattr(main, "TASKS", {})
@@ -36,7 +33,7 @@ def test_historical_replay_read_only(tmp_path, monkeypatch):
     assert '"replayed": true' in body
 
 
-def test_replay_skips_corrupt_lines(tmp_path, monkeypatch):
+def test_replay_skips_corrupt_lines(tmp_path, monkeypatch, client):
     monkeypatch.setattr(main, "DEFAULT_WORKSPACE", str(tmp_path))
     monkeypatch.setattr(main, "TASKS", {})
     sid = "2026-07-05_101113_corrupt0"
@@ -53,13 +50,13 @@ def test_replay_skips_corrupt_lines(tmp_path, monkeypatch):
     assert "event: end" in body
 
 
-def test_unknown_session_404(tmp_path, monkeypatch):
+def test_unknown_session_404(tmp_path, monkeypatch, client):
     monkeypatch.setattr(main, "DEFAULT_WORKSPACE", str(tmp_path))
     monkeypatch.setattr(main, "TASKS", {})
     assert client.get("/tasks/olmayan_session/stream").status_code == 404
 
 
-def test_pre_restart_session_lists_and_opens(tmp_path, monkeypatch):
+def test_pre_restart_session_lists_and_opens(tmp_path, monkeypatch, client):
     # "restart" senaryosu: TASKS bos ama disk'te transcript var -> hem listede hem acilir.
     monkeypatch.setattr(main, "DEFAULT_WORKSPACE", str(tmp_path))
     monkeypatch.setattr(main, "TASKS", {})

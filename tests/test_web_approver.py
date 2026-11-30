@@ -1,20 +1,14 @@
-"""WebApprover + CommandProposal + run_command ctx.approver (v0.5.1-a)."""
+"""WebApprover and disabled shell dispatch."""
 import json
 import os
 import threading
 import time
 from types import SimpleNamespace
 
-from fastapi.testclient import TestClient
-
 import agents.code_agent as ca
 from api.approvers import PENDING, RESOLVED, WebApprover, list_pending, resolve_approval
-from api.main import app
 from protocols.safety import ApprovalResult, CommandProposal
 from tools import registry
-
-client = TestClient(app)
-
 
 class _FlagApprover:
     """request cagrilirsa isaretler (kind kaydeder). Blacklist testinde 'cagrilmadi' kaniti."""
@@ -26,20 +20,20 @@ class _FlagApprover:
         return ApprovalResult.approve()
 
 
-# --- 1) CommandProposal kind dallanmasi + blacklist onaya dusmez ---
-def test_run_command_uses_command_proposal(tmp_path):
+# --- 1) Shell dispatch never asks for approval ---
+def test_run_command_not_asked_even_when_approver_would_approve(tmp_path):
     ap = _FlagApprover()
     ctx = SimpleNamespace(cwd=str(tmp_path), approver=ap)
     obs = registry.dispatch("run_command", {"command": "echo hi"}, ctx)
-    assert obs.ok is True and "hi" in obs.content
-    assert ap.called_with == "command"          # CommandProposal ile soruldu
+    assert obs.ok is False and "devre disi" in obs.content
+    assert ap.called_with is None
 
 
 def test_blocked_command_not_asked(tmp_path):
     ap = _FlagApprover()
     ctx = SimpleNamespace(cwd=str(tmp_path), approver=ap)
     obs = registry.dispatch("run_command", {"command": "rm -rf /"}, ctx)
-    assert "engellendi" in obs.content
+    assert "devre disi" in obs.content
     assert ap.called_with is None               # approver HIC cagrilmadi
     assert list_pending() == []                 # PENDING'e dusmedi
 
@@ -126,7 +120,7 @@ def _drive_decision(approve, workspace, seen):
         time.sleep(0.02)
 
 
-def test_api_write_approved(tmp_path, monkeypatch):
+def test_api_write_approved(tmp_path, monkeypatch, client):
     monkeypatch.setattr(ca, "ask_model", _fake_write_then_final())
     monkeypatch.setattr(ca, "ingest_session", lambda sid, w: 0)
     seen = set()
@@ -140,7 +134,7 @@ def test_api_write_approved(tmp_path, monkeypatch):
     assert (tmp_path / "yeni.txt").read_text(encoding="utf-8") == "veri"   # onay -> yazildi
 
 
-def test_api_write_rejected(tmp_path, monkeypatch):
+def test_api_write_rejected(tmp_path, monkeypatch, client):
     monkeypatch.setattr(ca, "ask_model", _fake_write_then_final())
     monkeypatch.setattr(ca, "ingest_session", lambda sid, w: 0)
     seen = set()
@@ -155,7 +149,7 @@ def test_api_write_rejected(tmp_path, monkeypatch):
 
 
 # --- 4) SSE approval_needed sinyali (dogrudan TASKS kurgusu, deadlock'suz) ---
-def test_sse_emits_approval_needed(tmp_path):
+def test_sse_emits_approval_needed(tmp_path, client):
     from api.main import TASKS
     tid = "ssetest"
     sid = "2026-07-02_sse"

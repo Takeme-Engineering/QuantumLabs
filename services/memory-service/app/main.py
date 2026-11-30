@@ -1,20 +1,46 @@
-from fastapi import FastAPI
+import hmac
+import os
+import re
+from typing import Optional
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException
+from pydantic import BaseModel
+from qdrant_client.models import PointStruct
+from sqlalchemy import text
+
 from app.database import SessionLocal
+from app.embedding import embed_text
+from app.qdrant_client import get_qdrant
 
-app = FastAPI(title="QuantumLabs Memory Service")
+_BEARER_TOKEN = re.compile(r"[A-Za-z0-9._~+/\-]+=*")
 
 
-@app.get("/")
-def root():
-    return {"message": "QuantumLabs Memory Service"}
+def require_service_auth(authorization: Optional[str] = Header(default=None)) -> None:
+    expected = os.getenv("MEMORY_SERVICE_API_KEY", "")
+    scheme, _, supplied = (authorization or "").partition(" ")
+    if (
+        not _BEARER_TOKEN.fullmatch(expected)
+        or scheme.lower() != "bearer"
+        or not _BEARER_TOKEN.fullmatch(supplied)
+        or not hmac.compare_digest(supplied, expected)
+    ):
+        raise HTTPException(
+            status_code=401, detail="unauthorized", headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
+app = FastAPI(title="QuantumLabs Memory Service", openapi_url=None)
+private = APIRouter(dependencies=[Depends(require_service_auth)])
 
 
 @app.get("/health")
+@app.get("/")
 def health():
     return {"status": "ok"}
 
 
-@app.get("/db-health")
+@private.get("/db-health")
 def db_health():
     try:
         db = SessionLocal()
@@ -23,9 +49,8 @@ def db_health():
     except Exception as e:
         return {"database": "error", "detail": str(e)}
 
-from sqlalchemy import text
 
-@app.get("/db-test")
+@private.get("/db-test")
 def db_test():
     try:
         db = SessionLocal()
@@ -45,12 +70,11 @@ def db_test():
         }
 
 
-from app.qdrant_client import qdrant
 
-@app.get("/vector-health")
+@private.get("/vector-health")
 def vector_health():
     try:
-        collections = qdrant.get_collections()
+        collections = get_qdrant().get_collections()
         return {
             "vector_db": "ok",
             "collections": len(collections.collections)
@@ -61,13 +85,12 @@ def vector_health():
             "detail": str(e)
         }
 
-from pydantic import BaseModel
 
 class MemoryCreate(BaseModel):
     user_id: str
     content: str
 
-@app.post("/memories")
+@private.post("/memories")
 def create_memory(memory: MemoryCreate):
     return {
         "status": "stored",
@@ -76,25 +99,7 @@ def create_memory(memory: MemoryCreate):
     }
 
 
-@app.get("/setup-db")
-def setup_db():
-    try:
-        db = SessionLocal()
-        db.execute(text("""
-            CREATE TABLE IF NOT EXISTS memories (
-                id SERIAL PRIMARY KEY,
-                user_id TEXT NOT NULL,
-                content TEXT NOT NULL,
-                created_at TIMESTAMPTZ DEFAULT NOW()
-            )
-        """))
-        db.commit()
-        db.close()
-        return {"setup": "ok"}
-    except Exception as e:
-        return {"setup": "error", "detail": str(e)}
-
-@app.post("/memories-db")
+@private.post("/memories-db")
 def create_memory_db(memory: MemoryCreate):
     try:
         db = SessionLocal()
@@ -121,7 +126,7 @@ def create_memory_db(memory: MemoryCreate):
             "detail": str(e)
         }
 
-@app.get("/memories/{user_id}")
+@private.get("/memories/{user_id}")
 def get_memories(user_id: str):
     try:
         db = SessionLocal()
@@ -158,30 +163,7 @@ def get_memories(user_id: str):
             "detail": str(e)
         }
 
-@app.get("/setup-vector-db")
-def setup_vector_db():
-    try:
-        qdrant.recreate_collection(
-            collection_name="memories",
-            vectors_config={
-                "size": 384,
-                "distance": "Cosine"
-            }
-        )
-
-        return {"vector_setup": "ok"}
-
-    except Exception as e:
-        return {
-            "vector_setup": "error",
-            "detail": str(e)
-        }
-
-from uuid import uuid4
-from app.embedding import embed_text
-from qdrant_client.models import PointStruct
-
-@app.post("/memories-semantic")
+@private.post("/memories-semantic")
 def create_memory_semantic(memory: MemoryCreate):
     try:
         vector = embed_text(memory.content)
@@ -201,7 +183,7 @@ def create_memory_semantic(memory: MemoryCreate):
         db.commit()
         db.close()
 
-        qdrant.upsert(
+        get_qdrant().upsert(
             collection_name="memories",
             points=[
                 PointStruct(
@@ -225,3 +207,6 @@ def create_memory_semantic(memory: MemoryCreate):
             "status": "error",
             "detail": str(e)
         }
+
+
+app.include_router(private)

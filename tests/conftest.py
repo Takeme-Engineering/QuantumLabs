@@ -35,6 +35,18 @@ def _registry_loaded():
 
 
 @pytest.fixture
+def client(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from api.main import app
+
+    token = "dummy-agent-token"
+    monkeypatch.setenv("API_KEY", token)
+    with TestClient(app, headers={"Authorization": f"Bearer {token}"}) as client:
+        yield client
+
+
+@pytest.fixture
 def tmp_workspace(tmp_path):
     """tmp_path tabanli gecici calisma dizini + birkac ornek dosya."""
     (tmp_path / "hello.txt").write_text("merhaba\n", encoding="utf-8")

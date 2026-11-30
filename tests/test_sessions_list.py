@@ -1,12 +1,9 @@
 """GET /sessions (+ /tasks alias) — session listesi (v0.5.3-pre)."""
 import json
 
-from fastapi.testclient import TestClient
 
 import api.main as main
-from api.main import app
 
-client = TestClient(app)
 
 
 def _write_session(tmp_path, session_id, events):
@@ -17,7 +14,7 @@ def _write_session(tmp_path, session_id, events):
             f.write(json.dumps(e, ensure_ascii=False) + "\n")
 
 
-def test_empty_list(tmp_path, monkeypatch):
+def test_empty_list(tmp_path, monkeypatch, client):
     monkeypatch.setattr(main, "DEFAULT_WORKSPACE", str(tmp_path))
     r = client.get("/sessions")
     assert r.status_code == 200
@@ -25,7 +22,7 @@ def test_empty_list(tmp_path, monkeypatch):
     assert client.get("/tasks").json() == []      # /tasks alias -> artik 405 degil
 
 
-def test_populated_list(tmp_path, monkeypatch):
+def test_populated_list(tmp_path, monkeypatch, client):
     monkeypatch.setattr(main, "DEFAULT_WORKSPACE", str(tmp_path))
     sid = "2026-07-03_101112_abcd1234"
     _write_session(tmp_path, sid, [
@@ -40,7 +37,7 @@ def test_populated_list(tmp_path, monkeypatch):
     assert s["created_at"] == "2026-07-03T10:11:12+00:00"    # ilk event ts
 
 
-def test_title_truncated_and_untitled(tmp_path, monkeypatch):
+def test_title_truncated_and_untitled(tmp_path, monkeypatch, client):
     monkeypatch.setattr(main, "DEFAULT_WORKSPACE", str(tmp_path))
     long_task = "x" * 100
     _write_session(tmp_path, "2026-07-03_101112_long", [

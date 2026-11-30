@@ -1,4 +1,4 @@
-"""Production config — CORS origins + optional API key auth."""
+"""Production config — CORS origins and required API bearer authentication."""
 import json
 
 from fastapi.testclient import TestClient
@@ -31,10 +31,9 @@ def test_cors_preflight_allowed_for_dev_origin():
     assert r.headers.get("access-control-allow-origin") == "http://localhost:3000"
 
 
-# --- Optional API key (API_KEY env) ---------------------------------------- #
-def test_no_auth_when_key_unset(monkeypatch):
+def test_denied_when_key_unset(monkeypatch):
     monkeypatch.delenv("API_KEY", raising=False)
-    assert client.get("/sessions").status_code == 200          # bugunku davranis
+    assert client.get("/sessions").status_code == 401
 
 
 def test_auth_required_when_key_set(monkeypatch):
@@ -45,7 +44,7 @@ def test_auth_required_when_key_set(monkeypatch):
     assert ok.status_code == 200
 
 
-def test_sse_auth_via_query_key(tmp_path, monkeypatch):
+def test_sse_does_not_accept_query_key(tmp_path, monkeypatch):
     monkeypatch.setenv("API_KEY", "s3cret")
     monkeypatch.setattr(main, "DEFAULT_WORKSPACE", str(tmp_path))
     monkeypatch.setattr(main, "TASKS", {})
@@ -54,7 +53,8 @@ def test_sse_auth_via_query_key(tmp_path, monkeypatch):
     sid = "2026-07-05_000000_authkey0"
     (tdir / f"{sid}.jsonl").write_text(
         json.dumps({"type": "user", "content": "x"}) + "\n", encoding="utf-8")
-    # EventSource header gonderemez -> query'siz 401, ?key= ile 200
     assert client.get(f"/tasks/{sid}/stream").status_code == 401
-    with client.stream("GET", f"/tasks/{sid}/stream?key=s3cret") as r:
+    assert client.get(f"/tasks/{sid}/stream?key=s3cret").status_code == 401
+    with client.stream("GET", f"/tasks/{sid}/stream",
+                       headers={"Authorization": "Bearer s3cret"}) as r:
         assert r.status_code == 200

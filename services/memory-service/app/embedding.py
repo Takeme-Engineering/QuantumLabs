@@ -1,6 +1,11 @@
-from sentence_transformers import SentenceTransformer
+from functools import lru_cache
 
-model = SentenceTransformer("all-MiniLM-L6-v2")
+
+@lru_cache(maxsize=1)
+def _model():
+    from sentence_transformers import SentenceTransformer
+
+    return SentenceTransformer("all-MiniLM-L6-v2")
 
 def embed_text(text: str):
-    return model.encode(text).tolist()
+    return _model().encode(text).tolist()

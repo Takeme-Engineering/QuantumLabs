@@ -1,7 +1,7 @@
 """QuantumLabs API (v0.5.0 S1b): FastAPI cekirdegi.
 
-3 endpoint, localhost, auth YOK, tek worker. Onay akisi YOK -> guvenlik default
-DENY (DenyAllApprover). Her istek kendi Session'ini alir (S1a izolasyonu).
+Private API for a single trusted operator. Every agent route requires a
+server-side bearer token; sessions and approvals have no ownership boundary.
 
 TASK KAYDI IN-MEMORY (TASKS dict): surec yeniden baslayinca kaybolur. Ama
 transcript'ler diskte kalici; S5'te surec-oncesi/tamamlanmis session'lar
@@ -9,14 +9,15 @@ diskten SALT-OKUNUR replay ile acilir (stream_task -> _replay_gen). Durable
 "index" = transcript dizini; baslangicta bellege tam yukleme YOK.
 Tek-worker varsayimi (uvicorn --workers 1) — coklu worker'da dict paylasilmaz.
 
-Onay akisi (v0.5.1-a): default approver artik WebApprover. Yazma/komut onay
+Onay akisi (v0.5.1-a): default approver artik WebApprover. Yazma onay
 gerektirdiginde task "waiting_approval"a gecer, SSE'de `approval_needed` sinyali
 cikar; POST /approvals/{id}/decision ile karar verilir. Karar gelmezse timeout ->
-DENY (WebApprover). run_command ARTIK API'de kullanilabilir (inline input soktuldu).
+DENY (WebApprover).
 """
 from __future__ import annotations
 
 import datetime
+import hmac
 import json
 import os
 import re
@@ -69,28 +70,26 @@ DEFAULT_WORKSPACE = os.path.abspath(os.getcwd())
 TASKS: dict = {}
 
 
-def require_auth(
-    authorization: Optional[str] = Header(default=None),
-    key: Optional[str] = None,
-) -> None:
-    """Opsiyonel API anahtari. API_KEY env SET ise TUM route'larda (SSE dahil)
-    dogru token zorunlu; UNSET ise auth kapali (bugunku davranis, geriye uyum).
-
-    EventSource custom header gonderemedigi icin SSE'de Authorization: Bearer
-    YANINDA ?key=<token> query param'i da kabul edilir."""
-    expected = os.getenv("API_KEY")
-    if not expected:
-        return
-    supplied = None
-    if authorization and authorization.startswith("Bearer "):
-        supplied = authorization[len("Bearer "):].strip()
-    elif key:
-        supplied = key
-    if supplied != expected:
-        raise HTTPException(status_code=401, detail="unauthorized")
+_BEARER_TOKEN = re.compile(r"[A-Za-z0-9._~+/\-]+=*")
 
 
-app = FastAPI(title="QuantumLabs API", dependencies=[Depends(require_auth)])
+def require_auth(authorization: Optional[str] = Header(default=None)) -> None:
+    expected = os.getenv("API_KEY", "")
+    scheme, _, supplied = (authorization or "").partition(" ")
+    if (
+        not _BEARER_TOKEN.fullmatch(expected)
+        or scheme.lower() != "bearer"
+        or not _BEARER_TOKEN.fullmatch(supplied)
+        or not hmac.compare_digest(supplied, expected)
+    ):
+        raise HTTPException(
+            status_code=401, detail="unauthorized", headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
+app = FastAPI(
+    title="QuantumLabs API", dependencies=[Depends(require_auth)], openapi_url=None,
+)
 
 
 def _allowed_origins() -> list:
